@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AuthProvider from './auth/AuthProvider';
 import Login from './auth/Login';
+import Landing from './landing/Landing';
 import RequireAuth from './auth/RequireAuth';
 import Onboarding from './onboarding/Onboarding';
 import AppShell from './layout/AppShell';
@@ -18,11 +19,11 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route element={<RequireAuth />}>
             <Route path="/onboarding" element={<Onboarding />} />
             <Route element={<AppShell />}>
-              <Route path="/" element={<Navigate to="/catalogo" replace />} />
               <Route path="/catalogo" element={<CatalogPage />} />
               <Route path="/producto/:id" element={<ProductDetail />} />
               <Route path="/pedidos" element={<OrdersPage />} />

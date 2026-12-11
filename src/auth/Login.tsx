@@ -4,8 +4,9 @@ import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/api';
 import { PERSONAS, personaByEmail, type Persona } from '../lib/personas';
 import { useAuth } from './useAuth';
+import { BRAND, DISCLAIMER } from '../lib/brand';
 
-export default function Login() {
+export function RolePicker() {
   const { session, profile, loading, refresh } = useAuth();
   const navigate = useNavigate();
   const [showEmail, setShowEmail] = useState(false);
@@ -76,23 +77,8 @@ export default function Login() {
   }
 
   return (
-    <div className="landing">
-      <header className="hero">
-        <p className="eyebrow">Hackatón Supabase + Claude</p>
-        <h1 className="hero-title">Red Local B2B</h1>
-        <p className="hero-tagline">
-          Proveedores, comercios y transportistas independientes cerrando una compra local — sin intermediar el dinero.
-        </p>
-        <ul className="chips">
-          <li>Supabase (Auth · RLS · Realtime · Edge Functions)</li>
-          <li>Claude Haiku 5.5 (catálogo desde foto)</li>
-          <li>Pey CoDi (dos cobros directos)</li>
-        </ul>
-      </header>
-
-      <h2 className="choose">Elige tu papel</h2>
-      {error && <div className="alert error">{error}</div>}
-
+    <div className="picker">
+      {error && <div className="alert error" role="alert">{error}</div>}
       <div className="persona-grid">
         {PERSONAS.map((p) => (
           <button
@@ -110,12 +96,12 @@ export default function Login() {
               {p.name} · {p.business}
             </strong>
             <span className="persona-email">{p.email}</span>
-            <span className="persona-cta">{busy === p.key ? 'Entrando…' : `Entrar como ${p.roleLabel.toLowerCase()} →`}</span>
+            <span className="persona-cta">{busy === p.key ? 'Entrando…' : `Entrar como ${p.roleLabel.toLowerCase()}`}</span>
           </button>
         ))}
       </div>
 
-      <p className="tip">Tip: abre 3 pestañas, una por papel, y mira cómo todo se actualiza en vivo.</p>
+      <p className="tip">Abre 3 pestañas, una por papel, y mira cómo todo se actualiza en vivo.</p>
 
       {info && <div className="alert ok">{info}</div>}
       {!showEmail ? (
@@ -152,8 +138,20 @@ export default function Login() {
           </button>
         </form>
       )}
+    </div>
+  );
+}
 
-      <footer className="app-footer">PoC hackatón · pagos simulados por defecto · sin custodia de fondos</footer>
+export default function Login() {
+  return (
+    <div className="login-page">
+      <a className="logo" href="/">
+        <span className="logo-mark" aria-hidden="true" />
+        {BRAND}
+      </a>
+      <h1 className="login-title">Elige tu papel</h1>
+      <RolePicker />
+      <footer className="app-footer">{DISCLAIMER}</footer>
     </div>
   );
 }

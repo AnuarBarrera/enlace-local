@@ -6,7 +6,7 @@ export default function RequireAuth() {
   const location = useLocation();
 
   if (loading) return <p className="center muted">Cargando…</p>;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/" replace />;
   if (!profile && location.pathname !== '/onboarding') return <Navigate to="/onboarding" replace />;
   return <Outlet />;
 }

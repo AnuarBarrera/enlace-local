@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/useAuth';
 import { personaByEmail } from '../lib/personas';
 import { ROLE_LABELS } from '../lib/format';
+import { BRAND, DISCLAIMER } from '../lib/brand';
 
 export default function AppShell() {
   const { session, profile, roles } = useAuth();
@@ -11,7 +12,7 @@ export default function AppShell() {
 
   async function signOut() {
     await supabase.auth.signOut();
-    navigate('/login', { replace: true });
+    navigate('/', { replace: true });
   }
 
   return (
@@ -25,7 +26,7 @@ export default function AppShell() {
           ) : (
             <span className="role-badge role-neutral">{roles.map((r) => ROLE_LABELS[r]).join(' · ') || 'Sin rol'}</span>
           )}
-          <strong className="brand">{profile?.business_name ?? 'Red Local B2B'}</strong>
+          <strong className="brand">{profile?.business_name ?? BRAND}</strong>
         </div>
         <nav className="topnav">
           <NavLink to="/catalogo">Catálogo</NavLink>
@@ -40,7 +41,7 @@ export default function AppShell() {
       <main className="page">
         <Outlet />
       </main>
-      <footer className="app-footer">PoC hackatón · pagos simulados por defecto · sin custodia de fondos</footer>
+      <footer className="app-footer">{DISCLAIMER}</footer>
     </>
   );
 }
