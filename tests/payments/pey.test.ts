@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PeyProvider } from '../../supabase/functions/_shared/payments/pey.ts';
-import { PeyError } from '../../supabase/functions/_shared/payments/types.ts';
+import { OPERATOR_API_KEY_ACCOUNT, PeyError } from '../../supabase/functions/_shared/payments/types.ts';
 
 const charge = {
   paymentRequestId: 'pr-1',
@@ -39,6 +39,16 @@ describe('PeyProvider.createCharge', () => {
     const pey = new PeyProvider({ apiKey: 'KEY', fetch: fetchMock as unknown as typeof fetch });
     await expect(pey.createCharge({ ...charge, bankAccountExternalId: '' })).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('omits bankAccountId only for the explicit operator account sentinel', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ id: 'IDC2', qrString: 'QR2' }));
+    const pey = new PeyProvider({ apiKey: 'KEY', fetch: fetchMock as unknown as typeof fetch });
+    await pey.createCharge({ ...charge, bankAccountExternalId: OPERATOR_API_KEY_ACCOUNT });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect('bankAccountId' in body).toBe(false);
+    expect(body.amount).toBe(0.01);
   });
 
   it('429 is a single call that throws PeyError', async () => {

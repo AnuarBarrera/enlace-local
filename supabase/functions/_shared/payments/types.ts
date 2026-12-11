@@ -1,5 +1,8 @@
 // Pure TypeScript: no runtime or npm imports. Shared by Deno functions and Vitest.
 
+/** Centinela explícito: cuenta CoDi propia del operador ligada a la API key (solo demo en vivo). */
+export const OPERATOR_API_KEY_ACCOUNT = 'pey-api-key-operator-account';
+
 export type PaymentKind = 'goods' | 'freight';
 export type ProviderName = 'mock' | 'pey';
 

@@ -75,19 +75,25 @@ for (const key of ['supplier', 'carrier']) {
 }
 
 if (live) {
-  const key = env.PEY_API_KEY, acct = env.PEY_BANK_ACCOUNT_ID;
-  if (!key || !acct) throw new Error('Faltan PEY_API_KEY o PEY_BANK_ACCOUNT_ID');
-  const res = await fetch(`https://api.pey.mx/bank-account/${encodeURIComponent(acct)}`, { headers: { Authorization: `Bearer ${key}` } });
-  if (!res.ok) throw new Error(`GET /bank-account falló: HTTP ${res.status}`);
-  const body = await res.json() as { id: string; codiStatus: string; clabe?: string };
-  if (body.codiStatus !== 'ACTIVE') throw new Error(`La cuenta Pey no está ACTIVE (estado ${body.codiStatus})`);
-  const masked = `****${(body.clabe ?? '').slice(-4).padStart(4, '0')}`;
+  // Cuenta registrada (ULID ACTIVE) si existe; si no, excepción documentada: cuenta CoDi propia del
+  // operador ligada a la API key (centinela explícito, ver docs/desiciones.md). Solo lectura en Pey.
+  const OPERATOR = 'pey-api-key-operator-account';
+  const key = env.PEY_API_KEY, acct = env.PEY_BANK_ACCOUNT_ID ?? '';
+  if (!key) throw new Error('Falta PEY_API_KEY');
+  let externalId = OPERATOR, masked = 'Cuenta CoDi del operador';
+  if (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(acct)) {
+    const res = await fetch(`https://api.pey.mx/bank-account/${encodeURIComponent(acct)}`, { headers: { Authorization: `Bearer ${key}` } });
+    if (!res.ok) throw new Error(`GET /bank-account falló: HTTP ${res.status}`);
+    const body = await res.json() as { id: string; codiStatus: string; clabe?: string };
+    if (body.codiStatus !== 'ACTIVE') throw new Error(`La cuenta Pey no está ACTIVE (estado ${body.codiStatus})`);
+    externalId = body.id; masked = `****${(body.clabe ?? '').slice(-4).padStart(4, '0')}`;
+  }
   for (const k of ['supplier', 'carrier']) {
     await must(db.from('payment_accounts').upsert({
-      owner_id: ids[k], external_account_id: body.id, provider: 'pey', environment: 'live', status: 'active',
+      owner_id: ids[k], external_account_id: externalId, provider: 'pey', environment: 'live', status: 'active',
       masked_clabe: masked, consent_reference: 'demo-cuenta-propia-del-operador', verified_at: new Date().toISOString(),
     }, { onConflict: 'owner_id,provider,environment' }), 'live account');
   }
-  console.log(`Cuenta Pey vinculada (ACTIVE, ${masked}) a proveedor y transportista de demo.`);
+  console.log(`Cuenta live vinculada a proveedor y transportista de demo: ${masked}.`);
 }
 console.log('Seed listo: proveedor@demo.local, comprador@demo.local, transportista@demo.local');

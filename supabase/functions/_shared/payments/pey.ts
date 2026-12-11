@@ -1,4 +1,5 @@
 import {
+  OPERATOR_API_KEY_ACCOUNT,
   PeyError,
   type BankAccountInfo,
   type ChargeRequest,
@@ -97,11 +98,15 @@ export class PeyProvider implements PaymentProvider {
     if (!req.bankAccountExternalId) {
       throw new Error('bankAccountId is required to create a CoDi QR');
     }
+    // Excepción documentada (docs/desiciones.md): solo la cuenta propia del operador, ligada a la
+    // API key, se cobra omitiendo bankAccountId. Debe pedirse explícitamente con el centinela;
+    // nunca hay fallback implícito.
+    const operatorAccount = req.bankAccountExternalId === OPERATOR_API_KEY_ACCOUNT;
     const resp = await this.request('POST', '/codi/qr', {
       amount: req.amountCents / 100,
       concept: req.concept.slice(0, CONCEPT_MAX),
       expiration: QR_EXPIRATION_SECONDS,
-      bankAccountId: req.bankAccountExternalId,
+      ...(operatorAccount ? {} : { bankAccountId: req.bankAccountExternalId }),
       metadata: {
         payment_request_id: req.paymentRequestId,
         order_id: req.orderId,

@@ -119,7 +119,7 @@ create table public.payment_accounts (
   provider text not null check (provider in ('mock','pey')),
   environment public.payment_env not null,
   status text not null default 'pending' check (status in ('pending','active','error')),
-  masked_clabe text not null check (masked_clabe ~ '^\*{4}[0-9]{4}$'),
+  masked_clabe text not null check (masked_clabe ~ '^\*{4}[0-9]{4}$' or masked_clabe = 'Cuenta CoDi del operador'),
   consent_reference text,
   verified_at timestamptz,
   created_at timestamptz not null default now(),
