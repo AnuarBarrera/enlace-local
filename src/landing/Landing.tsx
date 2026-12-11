@@ -9,7 +9,7 @@ const STEPS = [
   { t: 'Pedido', d: 'El comercio arma su compra y la confirma.' },
   { t: 'Flete', d: 'Transportistas de la ciudad ofertan el envío.' },
   { t: 'Dos pagos', d: 'Mercancía al proveedor, flete al transportista, por CoDi.' },
-  { t: 'Entrega y reseña', d: 'Se entrega con código y ambos lados se califican.' },
+  { t: 'Entrega y reseña', d: 'El comprador confirma la entrega y ambos lados se califican.' },
 ];
 
 const TECH = [

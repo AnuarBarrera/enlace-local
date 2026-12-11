@@ -440,3 +440,13 @@ button.link { background: none; color: var(--ink); padding: 0; min-height: 0; bo
 .hero-grid { grid-template-columns: 1.3fr 0.7fr; }
 .phone { border-color: #000; box-shadow: 0 0 0 3px var(--rosa), 14px 14px 0 var(--turq), 0 30px 60px rgba(0, 0, 0, 0.5); transform: rotate(3deg); }
 @media (max-width: 900px) { .papel span { height: 34px; } .lp-hero h1 { font-size: clamp(2.4rem, 11vw, 3.6rem); } .phone { box-shadow: 0 0 0 3px var(--rosa), 8px 8px 0 var(--turq); } }
+
+/* Ajustes finales: contraste del mockup dentro del hero oscuro y apilado en móvil */
+.lp-hero .phone { color: #12231e; }
+.lp-hero .mock-card, .lp-hero .mock-card span, .lp-hero .mock-card strong { color: #12231e; }
+.lp-hero .mock-card em { color: #047857; }
+.lp-hero .mock-foot { color: #4b5d55; }
+@media (max-width: 900px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .lp-hero .phone { transform: none; margin: 1rem auto 0; width: min(100%, 300px); }
+}
