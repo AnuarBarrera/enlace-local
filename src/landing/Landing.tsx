@@ -8,7 +8,7 @@ const STEPS = [
   { t: 'Catálogo', d: 'El proveedor publica sus productos y precios.' },
   { t: 'Pedido', d: 'El comercio arma su compra y la confirma.' },
   { t: 'Flete', d: 'Transportistas de la ciudad ofertan el envío.' },
-  { t: 'Dos pagos', d: 'Mercancía al proveedor, flete al transportista, por CoDi.' },
+  { t: 'Un solo pago', d: 'Mercancía y flete en un cobro CoDi, por QR o notificación push.' },
   { t: 'Entrega y reseña', d: 'El comprador confirma la entrega y ambos lados se califican.' },
 ];
 
@@ -41,17 +41,12 @@ function PhoneMock() {
       </ul>
       <div className="mock-pay">
         <div className="mock-card paid">
-          <span>Mercancía a Cajas del Bajío</span>
-          <strong>$4,820.00</strong>
-          <em>Pagado</em>
-        </div>
-        <div className="mock-card paid">
-          <span>Flete a Fletes Rápidos Juan</span>
-          <strong>$650.00</strong>
-          <em>Pagado</em>
+          <span>Pedido + flete a Cajas del Bajío</span>
+          <strong>$5,470.00</strong>
+          <em>Pagado por CoDi</em>
         </div>
       </div>
-      <p className="mock-foot">Dinero directo a cada cuenta</p>
+      <p className="mock-foot">Dinero directo a la cuenta del proveedor</p>
     </div>
   );
 }
@@ -96,7 +91,7 @@ export default function Landing() {
                 <button type="button" className="btn-lg" onClick={() => goTo('demo')}>Probar la demo en vivo</button>
                 <button type="button" className="btn-ghost" onClick={() => goTo('como-funciona')}>Ver cómo funciona</button>
               </div>
-              <p className="hero-note">Sin registro. Entras con un clic como proveedor, comprador o transportista.</p>
+              <p className="hero-note">Sin registro. Entras con un clic como comprador y los demás papeles responden solos.</p>
             </div>
             <PhoneMock />
           </div>
@@ -132,14 +127,13 @@ export default function Landing() {
         <section className="lp-sec lp-dark">
           <div className="lp-wrap split">
             <div>
-              <h2>Dos cobros, cero custodia</h2>
-              <p className="sec-sub">La plataforma nunca toca el dinero. Cada quien cobra directo en su cuenta, con un QR de CoDi distinto.</p>
+              <h2>Un pago, cero custodia</h2>
+              <p className="sec-sub">La plataforma nunca toca el dinero. El comprador paga una sola vez por CoDi, con QR o notificación push, directo a la cuenta del proveedor.</p>
             </div>
             <div className="money">
               <div className="money-box">Comprador</div>
               <div className="money-lines">
-                <div><span>Mercancía</span><b>QR 1</b><span>Proveedor</span></div>
-                <div><span>Flete</span><b>QR 2</b><span>Transportista</span></div>
+                <div><span>Pedido + flete</span><b>CoDi</b><span>Proveedor</span></div>
               </div>
               <div className="money-box ghost">{BRAND}<small>solo coordina, no retiene</small></div>
             </div>
@@ -179,7 +173,7 @@ export default function Landing() {
         <section className="lp-sec" id="demo">
           <div className="lp-wrap demo-wrap">
             <h2>Prueba la demo</h2>
-            <p className="sec-sub">Elige un papel y entra con un clic. Los datos son de ejemplo.</p>
+            <p className="sec-sub">Entra como comprador con un clic. La proveedora y el transportista son bots que responden solos.</p>
             <RolePicker />
           </div>
         </section>

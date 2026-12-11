@@ -122,7 +122,7 @@ export default function PaymentsPanel({
         <span style={{ width: `${total ? (paidCount / total) * 100 : 0}%` }} />
       </div>
 
-      {partial && <div className="alert warn">Pago parcial: 1 de 2 obligaciones pagadas. La entrega no se libera.</div>}
+      {partial && total > 1 && <div className="alert warn">Pago parcial: 1 de 2 obligaciones pagadas. La entrega no se libera.</div>}
       {needsReview && <div className="alert error">Pago requiere revisión manual.</div>}
 
       <div className="payment-grid">
@@ -132,7 +132,7 @@ export default function PaymentsPanel({
             <article key={p.id} className={`payment-card${p.status === 'paid' ? ' is-paid' : ''}`}>
               <div className="row-between">
                 <strong className="payment-title">
-                  {p.kind === 'goods' ? 'Mercancía' : 'Flete'} → {beneficiary}
+                  {total === 1 ? 'Pedido + flete' : p.kind === 'goods' ? 'Mercancía' : 'Flete'} → {beneficiary}
                 </strong>
               </div>
               <span className={`badge tone-${STATUS_TONE[p.status]}`}>
@@ -140,7 +140,7 @@ export default function PaymentsPanel({
                 {p.status === 'paid' ? ' ✓' : ''}
               </span>
               <div className="payment-amount">{centsToMXN(p.amount_cents)} MXN</div>
-              <div className="small muted">{PAYMENT_KIND_LABELS[p.kind]}</div>
+              <div className="small muted">{total === 1 ? 'Un solo pago directo al proveedor, que liquida el flete' : PAYMENT_KIND_LABELS[p.kind]}</div>
               {p.environment === 'live' ? (
                 <span className="badge tone-warn">CoDi REAL · dinero real</span>
               ) : (

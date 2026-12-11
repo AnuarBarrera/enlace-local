@@ -80,7 +80,7 @@ export function RolePicker() {
     <div className="picker">
       {error && <div className="alert error" role="alert">{error}</div>}
       <div className="persona-grid">
-        {PERSONAS.map((p) => (
+        {PERSONAS.filter((p) => p.key === 'comprador').map((p) => (
           <button
             key={p.key}
             type="button"
@@ -101,7 +101,7 @@ export function RolePicker() {
         ))}
       </div>
 
-      <p className="tip">Abre 3 pestañas, una por papel, y mira cómo todo se actualiza en vivo.</p>
+      <p className="tip">Tú eres el comprador. La proveedora y el transportista avanzan solos, en vivo.</p>
 
       {info && <div className="alert ok">{info}</div>}
       {!showEmail ? (

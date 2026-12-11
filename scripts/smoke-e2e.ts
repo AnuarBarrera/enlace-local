@@ -51,15 +51,14 @@ check('transportista asignado ve la dirección', (await car.rpc('get_order_addre
 
 await fnCall(buy, { action: 'create-charges', order_id: orderId });
 const { data: reqs } = await buy.from('payment_requests').select('id,kind,amount_cents,status,qr_string').eq('order_id', orderId).order('kind');
-check('dos cobros independientes creados', reqs?.length === 2 && reqs.every((r) => r.status === 'awaiting_payment'), JSON.stringify(reqs?.map((r) => [r.kind, r.amount_cents, r.status])));
-const goods = reqs!.find((r) => r.kind === 'goods')!, freight = reqs!.find((r) => r.kind === 'freight')!;
+// Modo demo 'single': un cobro (mercancía + flete) directo al proveedor.
+check('un solo cobro por mercancía + flete', reqs?.length === 1 && reqs[0].kind === 'goods' && reqs[0].amount_cents === 25000 && reqs[0].status === 'awaiting_payment', JSON.stringify(reqs?.map((r) => [r.kind, r.amount_cents, r.status])));
+const goods = reqs![0];
 check('QR mock etiquetado como simulado', String(goods.qr_string).startsWith('SIMULADO'));
 
-check('recogida bloqueada antes de pagos', !!(await car.rpc('mark_picked_up', { p_delivery_id: delivery!.delivery_id })).error);
+check('recogida bloqueada antes del pago', !!(await car.rpc('mark_picked_up', { p_delivery_id: delivery!.delivery_id })).error);
 await fnCall(buy, { action: 'mock-pay', payment_request_id: goods.id });
-check('pago parcial: pedido sigue esperando pagos', (await status(sup, orderId)) === 'awaiting_payment');
-await fnCall(buy, { action: 'mock-pay', payment_request_id: freight.id });
-check('ambos pagos: listo para recoger', (await status(car, orderId)) === 'ready_for_pickup');
+check('pago completo: listo para recoger', (await status(car, orderId)) === 'ready_for_pickup');
 
 await rpc(car, 'mark_picked_up', { p_delivery_id: delivery!.delivery_id });
 await rpc(car, 'request_delivery_confirmation', { p_delivery_id: delivery!.delivery_id });
