@@ -36,7 +36,7 @@ async function must(p: PromiseLike<{ data: any; error: { message: string } | nul
 
 async function ensureUser(email: string): Promise<string> {
   const list = await must(db.auth.admin.listUsers({ perPage: 1000 }), 'listUsers');
-  const found = list.users.find((u) => u.email === email);
+  const found = list.users.find((u: { email?: string; id: string }) => u.email === email);
   if (found) return found.id;
   const created = await must(db.auth.admin.createUser({ email, password, email_confirm: true }), `createUser ${email}`);
   return created.user!.id;
