@@ -18,6 +18,8 @@ export interface PeyOptions {
 const DEFAULT_BASE_URL = 'https://api.pey.mx';
 const DEFAULT_TIMEOUT_MS = 15_000;
 const QR_EXPIRATION_SECONDS = 600;
+const PUSH_EXPIRATION_SECONDS = 360;
+const PHONE_RE = /^[0-9]{10}$/;
 const CONCEPT_MAX = 40;
 const MAX_PAGES = 50;
 
@@ -117,6 +119,28 @@ export class PeyProvider implements PaymentProvider {
       throw new PeyError(502, 'INVALID_RESPONSE');
     }
     return { externalRequestId: resp.id, qrString: resp.qrString };
+  }
+
+  async createPushCharge(req: ChargeRequest & { phone: string }): Promise<{ externalRequestId: string }> {
+    if (!PHONE_RE.test(req.phone ?? '')) throw new PeyError(400, 'INVALID_PHONE');
+    if (!req.bankAccountExternalId) {
+      throw new Error('bankAccountId is required to create a CoDi push charge');
+    }
+    const operatorAccount = req.bankAccountExternalId === OPERATOR_API_KEY_ACCOUNT;
+    const resp = await this.request('POST', '/codi/pn', {
+      amount: req.amountCents / 100,
+      phoneNumber: req.phone,
+      concept: req.concept.slice(0, CONCEPT_MAX),
+      expiration: PUSH_EXPIRATION_SECONDS,
+      ...(operatorAccount ? {} : { bankAccountId: req.bankAccountExternalId }),
+      metadata: {
+        payment_request_id: req.paymentRequestId,
+        order_id: req.orderId,
+        kind: req.kind,
+      },
+    });
+    if (typeof resp?.transactionId !== 'string') throw new PeyError(502, 'INVALID_RESPONSE');
+    return { externalRequestId: resp.transactionId };
   }
 
   async reconcileCharge(externalRequestId: string): Promise<ProviderTransaction[]> {

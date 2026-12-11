@@ -4,14 +4,15 @@ import { PeyProvider } from '../_shared/payments/pey.ts';
 import { callerId, json, preflight, serviceClient } from '../_shared/http.ts';
 
 const QR_TTL_SECONDS = 600;
+const PUSH_TTL_SECONDS = 360;
 const RECONCILABLE = ['awaiting_payment', 'reconciliation_required', 'expired'];
 
 function isLive(): boolean {
   return Deno.env.get('PAYMENTS_MODE') === 'live';
 }
 
-function makeProvider(): PaymentProvider {
-  if (isLive()) return new PeyProvider({ apiKey: Deno.env.get('PEY_API_KEY') ?? '', fetch });
+function makeProvider(environment: string): PaymentProvider {
+  if (environment === 'live') return new PeyProvider({ apiKey: Deno.env.get('PEY_API_KEY') ?? '', fetch });
   return new MockProvider();
 }
 
@@ -52,18 +53,37 @@ async function loadAccount(db: Db, accountId: string) {
   return data as { id: string; external_account_id: string | null; status: string; environment: string } | null;
 }
 
-async function createCharges(db: Db, userId: string, orderId: string) {
+async function isParticipant(db: Db, order: { buyer_id: string; supplier_id: string; id: string }, userId: string) {
+  return order.buyer_id === userId || order.supplier_id === userId || (await isCarrierOf(db, order.id, userId));
+}
+
+async function createCharges(
+  db: Db,
+  userId: string,
+  orderId: string,
+  paymentRequestId?: string,
+  method: string = 'qr',
+  phone?: string,
+) {
   const order = await loadOrder(db, orderId);
   if (!order) return json({ error: 'Pedido no encontrado' }, 404);
-  if (order.buyer_id !== userId) return json({ error: 'Solo el comprador puede generar cobros' }, 403);
+  if (!(await isParticipant(db, order, userId))) return json({ error: 'Sin acceso a este pedido' }, 403);
+  if (method !== 'qr' && method !== 'push') return json({ error: 'Método inválido' }, 400);
+  if (method === 'push' && !/^[0-9]{10}$/.test(phone ?? '')) {
+    return json({ error: 'Teléfono inválido: se requieren 10 dígitos' }, 400);
+  }
 
-  const provider = makeProvider();
-  const env = isLive() ? 'live' : 'mock';
-  const pending = (await loadRequests(db, orderId)).filter((r: any) => r.status === 'pending_creation');
+  let pending = (await loadRequests(db, orderId)).filter((r: any) => r.status === 'pending_creation');
+  if (paymentRequestId) pending = pending.filter((r: any) => r.id === paymentRequestId);
 
   for (const req of pending) {
+    if (req.environment === 'live' && !isLive()) {
+      await db.rpc('set_payment_request_failed', { p_request_id: req.id, p_reason: 'live_disabled' });
+      continue;
+    }
+    const provider = makeProvider(req.environment);
     const account = req.payment_account_id ? await loadAccount(db, req.payment_account_id) : null;
-    if (!account || account.status !== 'active' || account.environment !== req.environment || req.environment !== env) {
+    if (!account || account.status !== 'active' || account.environment !== req.environment) {
       await db.rpc('set_payment_request_failed', { p_request_id: req.id, p_reason: 'account_not_active' });
       continue;
     }
@@ -72,24 +92,36 @@ async function createCharges(db: Db, userId: string, orderId: string) {
       continue;
     }
     try {
-      const charge = await provider.createCharge({
+      const base = {
         paymentRequestId: req.id,
         orderId,
         kind: req.kind,
         amountCents: Number(req.amount_cents),
         bankAccountExternalId: account.external_account_id,
         concept: `Pedido ${orderId.slice(0, 8)} ${req.kind === 'goods' ? 'mercancia' : 'flete'}`,
-      });
-      const expiresAt = new Date(Date.now() + QR_TTL_SECONDS * 1000).toISOString();
-      const { error } = await db.rpc('set_payment_request_created', {
+      };
+      let externalId: string;
+      let qr: string | null = null;
+      let ttl = QR_TTL_SECONDS;
+      if (method === 'push') {
+        externalId = (await provider.createPushCharge({ ...base, phone: phone as string })).externalRequestId;
+        ttl = PUSH_TTL_SECONDS;
+      } else {
+        const charge = await provider.createCharge(base);
+        externalId = charge.externalRequestId;
+        qr = charge.qrString;
+      }
+      const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+      const { error } = await db.rpc('set_payment_request_created_m', {
         p_request_id: req.id,
-        p_external_request_id: charge.externalRequestId,
-        p_qr_string: charge.qrString,
+        p_external_request_id: externalId,
+        p_qr_string: qr,
         p_expires_at: expiresAt,
+        p_method: method,
       });
-      if (error) throw new Error('set_payment_request_created failed');
+      if (error) throw new Error('set_payment_request_created_m failed');
     } catch (err) {
-      // A timeout or network error may have created the QR at Pey: flag it as uncertain.
+      // A timeout or network error may have created the charge at Pey: flag it as uncertain.
       const uncertain =
         err instanceof PeyError && (err.type === 'TIMEOUT_UNCERTAIN' || err.type === 'NETWORK_ERROR');
       const reason = uncertain ? 'uncertain_creation' : 'provider_error';
@@ -104,21 +136,20 @@ async function createCharges(db: Db, userId: string, orderId: string) {
 async function reconcile(db: Db, userId: string, orderId: string) {
   const order = await loadOrder(db, orderId);
   if (!order) return json({ error: 'Pedido no encontrado' }, 404);
-  const allowed =
-    order.buyer_id === userId ||
-    order.supplier_id === userId ||
-    (await isCarrierOf(db, orderId, userId));
-  if (!allowed) return json({ error: 'Sin acceso a este pedido' }, 403);
+  if (!(await isParticipant(db, order, userId))) return json({ error: 'Sin acceso a este pedido' }, 403);
 
   if (isLive()) {
-    const provider = makeProvider();
+    const provider = makeProvider('live');
     const requests = (await loadRequests(db, orderId)).filter(
       (r: any) => r.external_request_id && r.environment === 'live' && RECONCILABLE.includes(r.status),
     );
     for (const req of requests) {
       const account = req.payment_account_id ? await loadAccount(db, req.payment_account_id) : null;
       try {
-        const txs = await provider.reconcileCharge(req.external_request_id);
+        const txs =
+          req.method === 'push'
+            ? [await provider.getTransaction(req.external_request_id)]
+            : await provider.reconcileCharge(req.external_request_id);
         for (const tx of txs) {
           if (tx.status !== 'PAID') continue;
           const { error } = await db.rpc('record_payment_transaction', {
@@ -142,8 +173,6 @@ async function reconcile(db: Db, userId: string, orderId: string) {
 }
 
 async function mockPay(db: Db, userId: string, paymentRequestId: string, amountCents: unknown) {
-  if (isLive()) return json({ error: 'Pago simulado deshabilitado en modo live' }, 403);
-
   const { data: req } = await db
     .from('payment_requests')
     .select('*')
@@ -151,9 +180,10 @@ async function mockPay(db: Db, userId: string, paymentRequestId: string, amountC
     .maybeSingle();
   if (!req) return json({ error: 'Solicitud de pago no encontrada' }, 404);
 
+  if (req.environment !== 'mock') return json({ error: 'Pago simulado no permitido en solicitudes live' }, 403);
   const order = await loadOrder(db, req.order_id);
   if (!order || order.buyer_id !== userId) return json({ error: 'Solo el comprador puede simular el pago' }, 403);
-  if (req.environment !== 'mock' || !req.external_request_id) {
+  if (!req.external_request_id) {
     return json({ error: 'La solicitud no es un cobro simulado' }, 409);
   }
 
@@ -192,7 +222,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   try {
     switch (body?.action) {
       case 'create-charges':
-        return await createCharges(db, userId, String(body.order_id ?? ''));
+        return await createCharges(
+          db,
+          userId,
+          String(body.order_id ?? ''),
+          body.payment_request_id ? String(body.payment_request_id) : undefined,
+          body.method ? String(body.method) : 'qr',
+          body.phone === undefined || body.phone === null ? undefined : String(body.phone),
+        );
       case 'reconcile':
         return await reconcile(db, userId, String(body.order_id ?? ''));
       case 'mock-pay':

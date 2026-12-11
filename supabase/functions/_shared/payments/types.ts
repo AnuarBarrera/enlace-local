@@ -37,6 +37,7 @@ export interface BankAccountInfo {
 export interface PaymentProvider {
   readonly name: ProviderName;
   createCharge(req: ChargeRequest): Promise<ChargeResult>;
+  createPushCharge(req: ChargeRequest & { phone: string }): Promise<{ externalRequestId: string }>;
   reconcileCharge(externalRequestId: string): Promise<ProviderTransaction[]>;
   getTransaction(externalTransactionId: string): Promise<ProviderTransaction>;
   getAccount(bankAccountId: string): Promise<BankAccountInfo>;

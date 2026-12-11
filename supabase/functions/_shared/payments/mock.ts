@@ -25,6 +25,10 @@ export class MockProvider implements PaymentProvider {
     };
   }
 
+  async createPushCharge(_req: ChargeRequest & { phone: string }): Promise<{ externalRequestId: string }> {
+    return { externalRequestId: `mock-pn-${this.newId()}` };
+  }
+
   // Mock payments are recorded by the mock-pay action, never reconciled from a provider.
   async reconcileCharge(_externalRequestId: string): Promise<ProviderTransaction[]> {
     return [];

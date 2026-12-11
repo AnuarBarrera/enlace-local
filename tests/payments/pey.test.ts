@@ -100,3 +100,40 @@ describe('PeyProvider.reconcileCharge', () => {
     expect(tx.amountCents).toBe(10000);
   });
 });
+
+describe('PeyProvider.createPushCharge', () => {
+  const push = { ...charge, phone: '5512345678' };
+
+  it('sends the exact /codi/pn body, omitting bankAccountId for the operator sentinel', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ transactionId: 'TX1', codiId: 'C1' }));
+    const pey = new PeyProvider({ apiKey: 'KEY', fetch: fetchMock as unknown as typeof fetch });
+    const r = await pey.createPushCharge({ ...push, bankAccountExternalId: OPERATOR_API_KEY_ACCOUNT });
+    expect(r).toEqual({ externalRequestId: 'TX1' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.pey.mx/codi/pn');
+    expect(JSON.parse(init.body as string)).toEqual({
+      amount: 0.01,
+      phoneNumber: '5512345678',
+      concept: 'x'.repeat(40),
+      expiration: 360,
+      metadata: { payment_request_id: 'pr-1', order_id: 'o-1', kind: 'goods' },
+    });
+  });
+
+  it('includes bankAccountId for a real account', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ transactionId: 'TX2' }));
+    const pey = new PeyProvider({ apiKey: 'KEY', fetch: fetchMock as unknown as typeof fetch });
+    await pey.createPushCharge(push);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).bankAccountId).toBe('BA01');
+  });
+
+  it('rejects an invalid phone with 400 without calling the API', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({}));
+    const pey = new PeyProvider({ apiKey: 'KEY', fetch: fetchMock as unknown as typeof fetch });
+    const err = await pey.createPushCharge({ ...push, phone: '123' }).catch((e) => e);
+    expect(err).toBeInstanceOf(PeyError);
+    expect(err.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
