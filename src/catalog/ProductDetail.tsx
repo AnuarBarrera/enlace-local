@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { errMsg, rpcOrThrow } from '../lib/api';
 import { CATEGORY_LABELS, centsToMXN } from '../lib/format';
 import type { ProductWithSupplier } from '../lib/types';
+import { locateAddress } from '../lib/geo';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -15,6 +16,29 @@ export default function ProductDetail() {
   const [address, setAddress] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [geo, setGeo] = useState<'idle' | 'locating' | 'done' | 'error'>('idle');
+  const [geoMsg, setGeoMsg] = useState<string | null>(null);
+
+  async function fillFromLocation(overwrite: boolean) {
+    setGeo('locating');
+    setGeoMsg(null);
+    try {
+      const r = await locateAddress();
+      setAddress((prev) => (overwrite || !prev.trim() ? r.address : prev));
+      setZone((prev) => (overwrite || !prev.trim() ? r.zone : prev));
+      setGeo('done');
+      setGeoMsg('Dirección llenada con tu ubicación. Revísala y agrega número interior o referencias.');
+    } catch (err) {
+      setGeo('error');
+      setGeoMsg(errMsg(err));
+    }
+  }
+
+  useEffect(() => {
+    // Autollenado al abrir el formulario: pide permiso de ubicación una vez.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fillFromLocation(false);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,6 +138,14 @@ export default function ProductDetail() {
             Zona de entrega (aproximada)
             <input required maxLength={80} value={zone} onChange={(e) => setZone(e.target.value)} />
           </label>
+          <div className="row-between">
+            <span className="small muted">
+              {geo === 'locating' ? '📍 Buscando tu ubicación…' : geoMsg}
+            </span>
+            <button type="button" className="btn-ghost geo-btn" disabled={geo === 'locating'} onClick={() => void fillFromLocation(true)}>
+              📍 Usar mi ubicación
+            </button>
+          </div>
           <label>
             Dirección exacta
             <textarea required maxLength={300} rows={3} value={address} onChange={(e) => setAddress(e.target.value)} />

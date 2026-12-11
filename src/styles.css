@@ -450,3 +450,4 @@ button.link { background: none; color: var(--ink); padding: 0; min-height: 0; bo
   .hero-grid { grid-template-columns: 1fr; }
   .lp-hero .phone { transform: none; margin: 1rem auto 0; width: min(100%, 300px); }
 }
+.btn-ghost.geo-btn { min-height: 0; padding: 0.45rem 0.9rem; font-size: 0.85rem; }
