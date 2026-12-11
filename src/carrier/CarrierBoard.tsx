@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useToast } from '../ui/toastContext';
 import { supabase } from '../lib/supabase';
 import { errMsg, rpcOrThrow } from '../lib/api';
 import { centsToMXN, DELIVERY_STATUS_LABELS, pesosToCents } from '../lib/format';
@@ -11,6 +12,8 @@ import DemoStartCard from '../ui/DemoStartCard';
 
 export default function CarrierBoard() {
   const { session } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
   const uid = session?.user.id ?? '';
   const [open, setOpen] = useState<OpenDelivery[]>([]);
   const [assigned, setAssigned] = useState<Delivery[]>([]);
@@ -42,6 +45,12 @@ export default function CarrierBoard() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const onReload = () => { void load(); };
+    window.addEventListener('demo:reload', onReload);
+    return () => window.removeEventListener('demo:reload', onReload);
+  }, [load]);
+
   useRealtimeReload(`carrier-${uid}`, [{ table: 'deliveries' }, { table: 'delivery_offers' }], load);
 
   async function offer(deliveryId: string) {
@@ -56,6 +65,14 @@ export default function CarrierBoard() {
       await rpcOrThrow('submit_offer', { p_delivery_id: deliveryId, p_fee_cents: cents });
       setFees((prev) => ({ ...prev, [deliveryId]: '' }));
       await load();
+      // Demo: el comprador bot elige tu oferta y te lleva al pedido asignado.
+      for (let i = 0; i < 4; i++) {
+        await new Promise((r) => setTimeout(r, 1800));
+        const { data: msg } = await supabase.rpc('demo_autopilot_delivery', { p_delivery_id: deliveryId });
+        if (typeof msg === 'string' && msg !== 'need_charges') toast.show(`🤖 ${msg}`);
+        const { data: mine } = await supabase.from('deliveries').select('order_id').eq('id', deliveryId).maybeSingle();
+        if (mine?.order_id) { navigate(`/pedidos/${mine.order_id}`); return; }
+      }
     } catch (err) {
       setError(errMsg(err));
     } finally {

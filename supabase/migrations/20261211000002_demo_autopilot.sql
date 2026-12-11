@@ -81,7 +81,7 @@ declare v_caller uuid := auth.uid(); v_sup uuid := public.demo_user('proveedor@d
         v_live boolean; v_fee bigint; v_msg text := null;
 begin
   if v_caller is null or v_caller not in (v_sup, v_buy, v_car) then raise exception 'Solo para usuarios demo'; end if;
-  select * into o from public.orders where id = p_order_id;
+  select * into o from public.orders where id = p_order_id for update;
   if not found or o.buyer_id <> v_buy or o.supplier_id <> v_sup then return null; end if;
   select * into d from public.deliveries where order_id = o.id;
   v_live := exists (select 1 from public.order_items i join public.products p on p.id = i.product_id where i.order_id = o.id and p.live_payments);
@@ -107,7 +107,7 @@ begin
        where order_id = o.id and status = 'awaiting_payment' and environment = 'mock' order by kind limit 1;
       if r.id is not null then
         select * into a from public.payment_accounts where id = r.payment_account_id;
-        perform public.record_payment_transaction('mock', 'mock', r.external_request_id, 'mock-bot-' || gen_random_uuid(),
+        perform public.record_payment_transaction('mock', 'mock', r.external_request_id, 'mock-bot-' || r.id,
                                                   a.external_account_id, r.amount_cents, now());
         v_msg := case r.kind when 'goods' then 'Marco pagó la mercancía a Laura (simulado)' else 'Marco pagó el flete a Juan (simulado)' end;
       end if;
