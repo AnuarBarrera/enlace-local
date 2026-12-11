@@ -1,0 +1,1 @@
+-- Vacío a propósito: el seed real de datos demo es scripts/seed.ts (Task 2+).

@@ -1,5 +1,13 @@
 .env
 .env.*
+!.env.example
 docs/
 .claude/
 .superpowers/
+node_modules/
+dist/
+.env.local
+supabase/.temp/
+test-results/
+playwright-report/
+coverage/

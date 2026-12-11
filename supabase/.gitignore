@@ -1,0 +1,4 @@
+# Estado local del CLI y secretos de funciones
+.branches
+.temp
+.env
