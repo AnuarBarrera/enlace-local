@@ -15,6 +15,7 @@ import type { Delivery, DeliveryOffer, Order, OrderItem, PaymentRequest, Review 
 import PaymentsPanel from './PaymentsPanel';
 import ReviewForm from './ReviewForm';
 import { useOrderRealtime } from './useOrderRealtime';
+import { useDemoAutopilot } from './useDemoAutopilot';
 
 interface Bundle {
   order: Order;
@@ -117,6 +118,7 @@ export default function OrderDetail() {
   }, [load]);
 
   useOrderRealtime(id, load);
+  useDemoAutopilot(id, data);
 
   async function act(fn: () => Promise<unknown>, msg?: string) {
     setBusy(true);
@@ -146,6 +148,8 @@ export default function OrderDetail() {
   const showStepper = status !== 'cancelled' && status !== 'manual_review';
 
   const createCharges = () => invokeOrThrow('payments', { action: 'create-charges', order_id: id });
+  const createOne = (prId: string, method: 'qr' | 'push', phone?: string) =>
+    invokeOrThrow('payments', { action: 'create-charges', order_id: id, payment_request_id: prId, method, ...(phone ? { phone } : {}) });
   const reconcile = () => invokeOrThrow('payments', { action: 'reconcile', order_id: id });
 
   // Contrapartes a reseñar (solo al completar y si aún no reseñé a esa persona).
@@ -300,7 +304,7 @@ export default function OrderDetail() {
         isBuyer={isBuyer}
         isParticipant={isParticipant}
         busy={busy}
-        onCreateCharges={() => act(async () => { await createCharges(); }, 'Cobros generados.')}
+        onCreateCharge={(prId, method, phone) => act(async () => { await createOne(prId, method, phone); }, 'Cobro generado.')}
         onMockPay={(prId) =>
           act(async () => {
             await invokeOrThrow('payments', { action: 'mock-pay', payment_request_id: prId });

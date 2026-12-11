@@ -7,6 +7,7 @@ import { useAuth } from '../auth/useAuth';
 import { useRealtimeReload } from '../lib/useRealtimeReload';
 import type { Delivery, OpenDelivery } from '../lib/types';
 import { EmptyState, NextStep } from '../ui/ui';
+import DemoStartCard from '../ui/DemoStartCard';
 
 export default function CarrierBoard() {
   const { session } = useAuth();
@@ -66,6 +67,7 @@ export default function CarrierBoard() {
     <section>
       <h1>Entregas</h1>
       {error && <div className="alert error">{error}</div>}
+      <DemoStartCard />
 
       <NextStep
         title={open.length > 0 ? 'Ofrece tu tarifa en una entrega' : 'Espera nuevas entregas'}

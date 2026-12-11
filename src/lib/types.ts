@@ -100,6 +100,7 @@ export interface PaymentRequest {
   status: PaymentStatus;
   provider: string;
   environment: string;
+  method?: string;
   external_request_id: string | null;
   qr_string: string | null;
   expires_at: string | null;

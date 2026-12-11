@@ -9,6 +9,7 @@ import type { Order, Product } from '../lib/types';
 import ProductForm from './ProductForm';
 import ImportReview from './ImportReview';
 import { EmptyState, NextStep } from '../ui/ui';
+import DemoStartCard from '../ui/DemoStartCard';
 
 export default function SupplierPanel() {
   const { session } = useAuth();
@@ -54,6 +55,7 @@ export default function SupplierPanel() {
     <section>
       <h1>Proveedor</h1>
       {error && <div className="alert error">{error}</div>}
+      <DemoStartCard />
 
       <NextStep
         title={orders.some((o) => o.status === 'requested') ? 'Acepta el pedido nuevo' : 'Mantén tu catálogo al día'}

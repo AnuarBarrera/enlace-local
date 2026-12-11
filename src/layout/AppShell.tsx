@@ -34,7 +34,7 @@ export default function AppShell() {
           {roles.includes('supplier') && <NavLink to="/proveedor">Proveedor</NavLink>}
           {roles.includes('carrier') && <NavLink to="/transportista">Entregas</NavLink>}
           <button type="button" className="link" onClick={signOut}>
-            Cambiar de papel
+            Salir
           </button>
         </nav>
       </header>

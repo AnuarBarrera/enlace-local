@@ -9,7 +9,7 @@ interface Props {
   isBuyer: boolean;
   isParticipant: boolean;
   busy: boolean;
-  onCreateCharges: () => void;
+  onCreateCharge: (paymentRequestId: string, method: 'qr' | 'push', phone?: string) => void;
   onMockPay: (paymentRequestId: string) => void;
   onReconcile: () => void;
 }
@@ -44,23 +44,66 @@ function QrImage({ text }: { text: string }) {
   );
 }
 
+function ChargeChooser({ busy, onCreate }: { busy: boolean; onCreate: (method: 'qr' | 'push', phone?: string) => void }) {
+  const [method, setMethod] = useState<'qr' | 'push'>('qr');
+  const [phone, setPhone] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  function submit() {
+    if (method === 'push' && !/^[0-9]{10}$/.test(phone)) {
+      setErr('Ingresa un celular de 10 dígitos.');
+      return;
+    }
+    setErr(null);
+    onCreate(method, method === 'push' ? phone : undefined);
+  }
+  return (
+    <div className="stack">
+      <select aria-label="Método de cobro" value={method} onChange={(e) => setMethod(e.target.value as 'qr' | 'push')}>
+        <option value="qr">Código QR</option>
+        <option value="push">Notificación push (CoDi)</option>
+      </select>
+      {method === 'push' && (
+        <input
+          type="tel"
+          inputMode="numeric"
+          placeholder="Celular (10 dígitos)"
+          aria-label="Celular"
+          value={phone}
+          maxLength={10}
+          onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
+        />
+      )}
+      {err && <div className="small muted">{err}</div>}
+      <button type="button" disabled={busy} onClick={submit}>
+        {method === 'qr' ? 'Generar QR' : 'Enviar solicitud push'}
+      </button>
+    </div>
+  );
+}
+
 export default function PaymentsPanel({
   payments,
   names,
   isBuyer,
   isParticipant,
   busy,
-  onCreateCharges,
+  onCreateCharge,
   onMockPay,
   onReconcile,
 }: Props) {
-  if (payments.length === 0) return null;
-
   const total = payments.length;
   const paidCount = payments.filter((p) => p.status === 'paid').length;
   const partial = total === 2 && paidCount === 1;
   const needsReview = payments.some((p) => p.status === 'reconciliation_required');
-  const canCreate = isBuyer && payments.some((p) => ['pending_creation', 'failed', 'expired'].includes(p.status));
+  const liveWaiting = payments.some((p) => p.environment === 'live' && p.status === 'awaiting_payment');
+  useEffect(() => {
+    if (!liveWaiting || !isParticipant) return;
+    const t = window.setInterval(onReconcile, 5000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveWaiting, isParticipant]);
+
+  if (payments.length === 0) return null;
 
   return (
     <section className="card payments-panel" aria-label="Panel de pagos">
@@ -98,10 +141,20 @@ export default function PaymentsPanel({
               </span>
               <div className="payment-amount">{centsToMXN(p.amount_cents)} MXN</div>
               <div className="small muted">{PAYMENT_KIND_LABELS[p.kind]}</div>
-              {p.provider === 'mock' && <div className="stamp">SIMULADO — no es CoDi</div>}
-              {p.status === 'awaiting_payment' && p.qr_string && <QrImage text={p.qr_string} />}
+              {p.environment === 'live' ? (
+                <span className="badge tone-warn">CoDi REAL · dinero real</span>
+              ) : (
+                <div className="stamp">SIMULADO — no es CoDi</div>
+              )}
+              {p.status === 'awaiting_payment' && p.method === 'push' && (
+                <div className="alert warn">Revisa tu app bancaria: llegó la solicitud de cobro</div>
+              )}
+              {p.status === 'awaiting_payment' && p.method !== 'push' && p.qr_string && <QrImage text={p.qr_string} />}
+              {isBuyer && ['pending_creation', 'failed', 'expired'].includes(p.status) && (
+                <ChargeChooser busy={busy} onCreate={(m, ph) => onCreateCharge(p.id, m, ph)} />
+              )}
               {p.failure_reason && <div className="small muted">Motivo: {p.failure_reason}</div>}
-              {isBuyer && p.provider === 'mock' && p.status === 'awaiting_payment' && (
+              {isBuyer && p.environment !== 'live' && p.provider === 'mock' && p.status === 'awaiting_payment' && (
                 <button type="button" disabled={busy} onClick={() => onMockPay(p.id)}>
                   Simular pago
                 </button>
@@ -114,11 +167,6 @@ export default function PaymentsPanel({
       <p className="payments-note">Cada cobro va directo a la cuenta de su dueño. La plataforma nunca toca el dinero.</p>
 
       <div className="row-actions">
-        {canCreate && (
-          <button type="button" disabled={busy} onClick={onCreateCharges}>
-            Generar QR
-          </button>
-        )}
         {isParticipant && (
           <button type="button" className="secondary" disabled={busy} onClick={onReconcile}>
             Verificar pagos
