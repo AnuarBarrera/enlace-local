@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/api';
 import { CATEGORY_LABELS, centsToMXN, pesosToCents } from '../lib/format';
 import type { ProductWithSupplier } from '../lib/types';
+import { EmptyState, NextStep, Skeleton } from '../ui/ui';
+
+const CATEGORY_ICONS: Record<string, string> = { empaques: '📦', textiles: '🧵', no_perecedero: '🥫' };
 
 type Sort = 'precio' | 'reputacion';
 
@@ -86,6 +89,7 @@ export default function CatalogPage() {
   return (
     <section>
       <h1>Catálogo</h1>
+      <NextStep title="Elige un producto" hint="Compra directo a un proveedor de tu red local. Tú eliges cantidad y entrega." />
       <div className="filters">
         <input type="search" placeholder="Buscar producto" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -118,8 +122,10 @@ export default function CatalogPage() {
       <p className="muted small">Ordenado por: {SORT_LABELS[sort]}</p>
 
       {error && <div className="alert error">{error}</div>}
-      {products === null && !error && <p className="muted">Cargando…</p>}
-      {products !== null && shown.length === 0 && <p className="muted">No hay productos con estos filtros.</p>}
+      {products === null && !error && <Skeleton lines={4} />}
+      {products !== null && shown.length === 0 && (
+        <EmptyState icon="🔎">No hay productos con estos filtros. Prueba con otra categoría o precio.</EmptyState>
+      )}
 
       <ul className="grid">
         {shown.map((p) => {
@@ -129,15 +135,17 @@ export default function CatalogPage() {
               <Link to={`/producto/${p.id}`} className="product-title">
                 {p.title}
               </Link>
-              <div className="muted small">{CATEGORY_LABELS[p.category]}</div>
+              <div className="muted small">
+                <span aria-hidden="true">{CATEGORY_ICONS[p.category] ?? '📦'}</span> {CATEGORY_LABELS[p.category]}
+              </div>
               <div className="price">
-                {centsToMXN(p.price_cents)} MXN por {p.unit}
+                {centsToMXN(p.price_cents)} <span className="unit">MXN por {p.unit}</span>
               </div>
               <div className="small">mínimo {p.min_qty}</div>
               <div className="small muted">
                 {p.supplier?.business_name ?? 'Proveedor'} · {p.supplier?.locality ?? ''}
               </div>
-              <div className="small">{avg === undefined ? 'Sin calificación' : `★ ${avg.toFixed(1)}`}</div>
+              <div className="small">{avg === undefined ? 'Sin calificación' : `★ ${avg.toFixed(1)} de reputación`}</div>
             </li>
           );
         })}

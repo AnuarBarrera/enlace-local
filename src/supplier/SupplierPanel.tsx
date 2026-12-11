@@ -8,6 +8,7 @@ import { useRealtimeReload } from '../lib/useRealtimeReload';
 import type { Order, Product } from '../lib/types';
 import ProductForm from './ProductForm';
 import ImportReview from './ImportReview';
+import { EmptyState, NextStep } from '../ui/ui';
 
 export default function SupplierPanel() {
   const { session } = useAuth();
@@ -54,8 +55,16 @@ export default function SupplierPanel() {
       <h1>Proveedor</h1>
       {error && <div className="alert error">{error}</div>}
 
+      <NextStep
+        title={orders.some((o) => o.status === 'requested') ? 'Acepta el pedido nuevo' : 'Mantén tu catálogo al día'}
+        hint={
+          orders.some((o) => o.status === 'requested')
+            ? 'El comprador espera tu confirmación. Su pedido se actualiza en vivo.'
+            : 'Agrega productos o importa tu catálogo desde una foto.'
+        }
+      />
       <h2>Pedidos recibidos</h2>
-      {orders.length === 0 && <p className="muted">Aún no tienes pedidos.</p>}
+      {orders.length === 0 && <EmptyState icon="📋">Aún no tienes pedidos.</EmptyState>}
       <ul className="list">
         {orders.map((o) => (
           <li key={o.id} className="card">

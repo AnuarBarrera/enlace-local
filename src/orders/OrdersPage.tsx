@@ -5,6 +5,22 @@ import { errMsg } from '../lib/api';
 import { centsToMXN, ORDER_STATUS_LABELS } from '../lib/format';
 import { useRealtimeReload } from '../lib/useRealtimeReload';
 import type { Order } from '../lib/types';
+import { EmptyState, NextStep, Skeleton } from '../ui/ui';
+
+function nextOrderTitle(orders: Order[]): string {
+  const open = orders.find((o) => o.status !== 'completed' && o.status !== 'cancelled');
+  if (!open) return 'Todo al día';
+  switch (open.status) {
+    case 'requested':
+      return 'Espera la aceptación del proveedor';
+    case 'awaiting_payment':
+      return 'Paga los cobros de tu pedido';
+    case 'delivery_pending_confirmation':
+      return 'Confirma la entrega recibida';
+    default:
+      return 'Sigue el avance de tu pedido';
+  }
+}
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -33,8 +49,19 @@ export default function OrdersPage() {
     <section>
       <h1>Mis pedidos</h1>
       {error && <div className="alert error">{error}</div>}
-      {orders === null && !error && <p className="muted">Cargando…</p>}
-      {orders !== null && orders.length === 0 && <p className="muted">Aún no tienes pedidos.</p>}
+      {orders === null && !error && <Skeleton lines={3} />}
+      {orders !== null && orders.length === 0 && (
+        <>
+          <NextStep title="Elige un producto del catálogo" hint="Define cantidad y zona de entrega para abrir tu primer pedido." />
+          <EmptyState icon="🛒">Aún no tienes pedidos. Tu primera compra aparecerá aquí.</EmptyState>
+        </>
+      )}
+      {orders !== null && orders.length > 0 && (
+        <NextStep
+          title={nextOrderTitle(orders)}
+          hint="Abre un pedido para ver su avance en vivo."
+        />
+      )}
       <ul className="list">
         {(orders ?? []).map((o) => (
           <li key={o.id} className="card">

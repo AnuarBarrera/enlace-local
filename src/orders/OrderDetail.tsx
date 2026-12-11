@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { errMsg, invokeOrThrow, rpcOrThrow } from '../lib/api';
@@ -9,6 +9,8 @@ import {
   ORDER_TIMELINE,
 } from '../lib/format';
 import { useAuth } from '../auth/useAuth';
+import { useToast } from '../ui/toastContext';
+import { NextStep } from '../ui/ui';
 import type { Delivery, DeliveryOffer, Order, OrderItem, PaymentRequest, Review } from '../lib/types';
 import PaymentsPanel from './PaymentsPanel';
 import ReviewForm from './ReviewForm';
@@ -28,12 +30,15 @@ interface Bundle {
 export default function OrderDetail() {
   const { id = '' } = useParams();
   const { session } = useAuth();
+  const { show: showToast } = useToast();
   const uid = session?.user.id ?? '';
   const [data, setData] = useState<Bundle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const lastSig = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const orderRes = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
@@ -74,20 +79,38 @@ export default function OrderDetail() {
     const names: Record<string, string> = {};
     for (const p of (profRes.data ?? []) as { id: string; business_name: string }[]) names[p.id] = p.business_name;
 
+    const payments = (paymentsRes.data ?? []) as PaymentRequest[];
+
+    // Aviso en vivo: si cambió el estado o un pago, toast y destello en la tarjeta de estado.
+    const sig = [order.status, ...payments.map((p) => p.status)].join('|');
+    if (lastSig.current !== null && lastSig.current !== sig) {
+      const prevStatus = lastSig.current.split('|')[0];
+      const paid = payments.filter((p) => p.status === 'paid').length;
+      showToast(
+        prevStatus !== order.status
+          ? `⚡ Actualizado en vivo: ${ORDER_STATUS_LABELS[order.status]}`
+          : `⚡ Actualizado en vivo: pagos conciliados ${paid} de ${payments.length}`,
+      );
+      setFlash(true);
+      window.setTimeout(() => setFlash(false), 1600);
+    }
+    lastSig.current = sig;
+
     setLoadError(null);
     setData({
       order,
       items: (itemsRes.data ?? []) as OrderItem[],
       delivery,
       offers,
-      payments: (paymentsRes.data ?? []) as PaymentRequest[],
+      payments,
       reviews: (reviewsRes.data ?? []) as Review[],
       names,
       address,
     });
-  }, [id]);
+  }, [id, showToast]);
 
   useEffect(() => {
+    lastSig.current = null;
     // Carga inicial asincrona; el setState ocurre tras await.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
@@ -111,7 +134,7 @@ export default function OrderDetail() {
   }
 
   if (loadError) return <div className="alert error">{loadError}</div>;
-  if (!data) return <p className="muted">Cargando…</p>;
+  if (!data) return <div className="skeleton" aria-label="Cargando"><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line" /></div>;
 
   const { order, items, delivery, offers, payments, reviews, names, address } = data;
   const isBuyer = order.buyer_id === uid;
@@ -120,6 +143,7 @@ export default function OrderDetail() {
   const isParticipant = isBuyer || isSupplier || isCarrier;
   const status = order.status;
   const timelineIdx = ORDER_TIMELINE.indexOf(status);
+  const showStepper = status !== 'cancelled' && status !== 'manual_review';
 
   const createCharges = () => invokeOrThrow('payments', { action: 'create-charges', order_id: id });
   const reconcile = () => invokeOrThrow('payments', { action: 'reconcile', order_id: id });
@@ -138,29 +162,74 @@ export default function OrderDetail() {
 
   const canCancel = (isBuyer || isSupplier) && status !== 'completed' && status !== 'cancelled';
 
+  // Siguiente paso según el rol y el estado del pedido.
+  let next: { title: string; hint: string };
+  if (status === 'cancelled') next = { title: 'Pedido cancelado', hint: 'No hay acciones pendientes.' };
+  else if (status === 'completed')
+    next = {
+      title: 'Pedido completado',
+      hint: pendingReviews.length > 0 ? 'Deja tu reseña abajo.' : 'Gracias por cerrar la compra en la red.',
+    };
+  else if (status === 'requested')
+    next = isSupplier
+      ? { title: 'Acepta el pedido', hint: 'Tienes un pedido nuevo esperando tu confirmación.' }
+      : { title: 'Esperando al proveedor', hint: 'El proveedor debe aceptar el pedido.' };
+  else if (status === 'accepted')
+    next =
+      isBuyer && delivery?.status === 'open'
+        ? { title: 'Elige un transportista', hint: 'Revisa las ofertas abajo.' }
+        : { title: 'Esperando transportista', hint: 'Se asigna cuando un transportista acepta la oferta.' };
+  else if (status === 'awaiting_payment')
+    next = isBuyer
+      ? { title: 'Paga los cobros', hint: 'Escanea el QR de CoDi o simula el pago.' }
+      : { title: 'Esperando pagos del comprador', hint: 'Cada cobro llega directo a su dueño.' };
+  else if (status === 'ready_for_pickup')
+    next = isCarrier
+      ? { title: 'Recoge la mercancía', hint: 'Marca la recogida cuando la tengas.' }
+      : { title: 'Esperando recolección', hint: 'El transportista pasará por la mercancía.' };
+  else if (status === 'in_transit')
+    next = isCarrier
+      ? { title: 'Solicita confirmación al llegar', hint: 'El comprador confirma la entrega.' }
+      : { title: 'En camino', hint: 'La mercancía va rumbo a su destino.' };
+  else if (status === 'delivery_pending_confirmation')
+    next = isBuyer
+      ? { title: 'Confirma la entrega recibida', hint: 'Así se libera el pedido.' }
+      : { title: 'Esperando confirmación del comprador', hint: '' };
+  else next = { title: 'Sigue el avance del pedido', hint: 'Se actualiza en vivo.' };
+
   return (
     <section className="detail">
-      <Link to="/pedidos" className="small">
+      <Link to="/pedidos" className="small back-link">
         ← Mis pedidos
       </Link>
       <h1>Pedido {id.slice(0, 8)}</h1>
 
+      <NextStep title={next.title} hint={next.hint} />
+
       {actionError && <div className="alert error">{actionError}</div>}
       {notice && <div className="alert ok">{notice}</div>}
 
-      <div className="card">
+      <div className={`card status-card${flash ? ' flash' : ''}`}>
         <div className="row-between">
           <strong>Estado</strong>
-          <span className="badge">{ORDER_STATUS_LABELS[status]}</span>
+          <span className="badge badge-strong">{ORDER_STATUS_LABELS[status]}</span>
         </div>
-        {status === 'cancelled' || status === 'manual_review' ? null : (
-          <ol className="timeline">
-            {ORDER_TIMELINE.map((s, i) => (
-              <li key={s} className={i <= timelineIdx ? 'done' : ''}>
-                {ORDER_STATUS_LABELS[s]}
-              </li>
-            ))}
+        {showStepper ? (
+          <ol className="stepper" aria-label="Avance del pedido">
+            {ORDER_TIMELINE.map((s, i) => {
+              const cls = i < timelineIdx ? 'done' : i === timelineIdx ? 'current' : 'todo';
+              return (
+                <li key={s} className={`step ${cls}`} aria-current={cls === 'current' ? 'step' : undefined}>
+                  <span className="step-dot" aria-hidden="true">
+                    {cls === 'done' ? '✓' : i + 1}
+                  </span>
+                  <span className="step-label">{ORDER_STATUS_LABELS[s]}</span>
+                </li>
+              );
+            })}
           </ol>
+        ) : (
+          <p className="muted small">Este pedido ya no avanza en la línea de tiempo.</p>
         )}
       </div>
 
@@ -173,8 +242,9 @@ export default function OrderDetail() {
             </li>
           ))}
         </ul>
-        <p>
-          <strong>Total mercancía:</strong> {centsToMXN(order.goods_total_cents)} MXN
+        <p className="total-line">
+          <span>Total mercancía</span>
+          <strong>{centsToMXN(order.goods_total_cents)} MXN</strong>
         </p>
         <p className="small">
           Proveedor: {names[order.supplier_id] ?? '—'} · Comprador: {names[order.buyer_id] ?? '—'}
@@ -189,10 +259,12 @@ export default function OrderDetail() {
             {delivery.carrier_id && ` · Transportista: ${names[delivery.carrier_id] ?? '—'}`}
           </p>
         )}
-        {address && (
+        {address ? (
           <p className="small">
             <strong>Dirección exacta:</strong> {address}
           </p>
+        ) : (
+          <p className="notice small">La dirección exacta se revela solo a quien participa en la entrega.</p>
         )}
       </div>
 
@@ -201,9 +273,9 @@ export default function OrderDetail() {
           <h2>Ofertas de transportistas</h2>
           {offers.length === 0 && <p className="muted small">Aún no hay ofertas.</p>}
           {offers.map((o) => (
-            <div key={o.id} className="row-between">
+            <div key={o.id} className="offer-row">
               <span>
-                {names[o.carrier_id] ?? 'Transportista'} · {centsToMXN(o.fee_cents)}
+                {names[o.carrier_id] ?? 'Transportista'} · <strong>{centsToMXN(o.fee_cents)}</strong>
               </span>
               <button
                 type="button"
@@ -224,6 +296,7 @@ export default function OrderDetail() {
 
       <PaymentsPanel
         payments={payments}
+        names={names}
         isBuyer={isBuyer}
         isParticipant={isParticipant}
         busy={busy}

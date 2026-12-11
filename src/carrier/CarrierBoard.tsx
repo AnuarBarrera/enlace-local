@@ -6,6 +6,7 @@ import { centsToMXN, DELIVERY_STATUS_LABELS, pesosToCents } from '../lib/format'
 import { useAuth } from '../auth/useAuth';
 import { useRealtimeReload } from '../lib/useRealtimeReload';
 import type { Delivery, OpenDelivery } from '../lib/types';
+import { EmptyState, NextStep } from '../ui/ui';
 
 export default function CarrierBoard() {
   const { session } = useAuth();
@@ -66,19 +67,28 @@ export default function CarrierBoard() {
       <h1>Entregas</h1>
       {error && <div className="alert error">{error}</div>}
 
+      <NextStep
+        title={open.length > 0 ? 'Ofrece tu tarifa en una entrega' : 'Espera nuevas entregas'}
+        hint={
+          open.length > 0
+            ? 'Tu oferta llega en vivo al comprador. La dirección exacta se revela solo si te asignan.'
+            : 'Las entregas nuevas aparecen aquí en vivo.'
+        }
+      />
       <h2>Entregas abiertas</h2>
-      {loaded && open.length === 0 && <p className="muted">No hay entregas abiertas por ahora.</p>}
+      {loaded && open.length === 0 && <EmptyState icon="🚚">No hay entregas abiertas por ahora.</EmptyState>}
       <ul className="list">
         {open.map((d) => (
           <li key={d.delivery_id} className="card">
-            <div>
-              <strong>
-                {d.pickup_zone} → {d.dropoff_zone}
-              </strong>
+            <div className="route">
+              <span>{d.pickup_zone}</span>
+              <span className="route-arrow" aria-hidden="true">→</span>
+              <span>{d.dropoff_zone}</span>
             </div>
+            <p className="privacy-note">La dirección exacta se revela solo si te asignan.</p>
             <div className="small muted">{d.goods_summary}</div>
             {d.my_offer_cents != null && <div className="small">Tu oferta: {centsToMXN(d.my_offer_cents)}</div>}
-            <div className="row-actions">
+            <div className="row-actions delivery-input">
               <input
                 inputMode="decimal"
                 placeholder="Flete (MXN)"
@@ -95,7 +105,7 @@ export default function CarrierBoard() {
       </ul>
 
       <h2>Mis entregas asignadas</h2>
-      {loaded && assigned.length === 0 && <p className="muted">Aún no tienes entregas asignadas.</p>}
+      {loaded && assigned.length === 0 && <EmptyState icon="📭">Aún no tienes entregas asignadas.</EmptyState>}
       <ul className="list">
         {assigned.map((d) => (
           <li key={d.id} className="card">

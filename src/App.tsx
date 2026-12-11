@@ -10,11 +10,13 @@ import SupplierPanel from './supplier/SupplierPanel';
 import CarrierBoard from './carrier/CarrierBoard';
 import OrdersPage from './orders/OrdersPage';
 import OrderDetail from './orders/OrderDetail';
+import ToastProvider from './ui/Toast';
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ToastProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<RequireAuth />}>
@@ -31,6 +33,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/catalogo" replace />} />
         </Routes>
+        </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
   );
